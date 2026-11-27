@@ -1,0 +1,9 @@
+.venv/
+.orion-demo
+__pycache__/
+*.pyc
+.env
+.DS_Store
+Data/Stock_data/
+Data/*.db-shm
+Data/*.db-wal

@@ -1,0 +1,6 @@
+/* DEMO: el universo es fijo (Data/orion.db); se ocultan los controles para
+   correr/configurar el screener, que descargan cientos de tickers. */
+#screener-run-btn-inline,
+#screener-config-toggle-inline,
+#screener-refresh-all-btn-inline,
+#screener-config-panel-inline { display: none !important; }
