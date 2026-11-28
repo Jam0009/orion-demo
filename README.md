@@ -59,6 +59,22 @@ flowchart LR
 
 ---
 
+## Capturas
+
+**Análisis individual** — score por pilares y métricas con percentil frente a su sector.
+
+![Análisis individual](docs/analisis_individual.png)
+
+**Valuación DCF** — escenarios bear / base / bull y perfil de crecimiento por fase.
+
+![DCF](docs/dcf.png)
+
+**Monte Carlo** — 50,000 simulaciones con parámetros ajustables, VaR y CVaR.
+
+![Monte Carlo](docs/monte_carlo.png)
+
+---
+
 ## Cómo ejecutarlo
 
 Requiere Python 3.11 o superior.
