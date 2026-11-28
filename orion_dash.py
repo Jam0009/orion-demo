@@ -132,6 +132,17 @@ def ticker_color(idx):
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
+def _div_yield(cur: dict):
+    """Dividend yield en % calculado como dividendo anual / precio.
+    Los snapshots guardados antes del fix traen dividend_yield_pct inflado ×100
+    (yfinance cambió el formato de dividendYield), así que no se usa ese campo
+    cuando hay datos para recalcularlo."""
+    dps, px = cur.get("dividend_per_share"), cur.get("share_price")
+    if dps and px:
+        return round(dps / px * 100, 2)
+    return cur.get("dividend_yield_pct")
+
+
 def fmt(val, decimals=2, suffix="", prefix="", na="—"):
     if val is None:
         return na
@@ -1799,7 +1810,7 @@ def render_tab_metricas(cur, summ, comp):
                   color=C["green"] if summ.get("fcf_cagr_pct") and summ["fcf_cagr_pct"] > 0 else C["pink"]),
         section_label("Dividendos"),
         kpi_row_p("Div./Acción", fmt(cur.get("dividend_per_share"), prefix="$")),
-        kpi_row_p("Yield",       fmt(cur.get("dividend_yield_pct"), suffix="%")),
+        kpi_row_p("Yield",       fmt(_div_yield(cur), suffix="%")),
         kpi_row_p("Total Div.",  fmt(cur.get("annual_dividends_total"))),
     ])
 
@@ -3551,29 +3562,38 @@ def _render_mc_result(result: dict):
             hovertemplate="Precio: $%{x:,.0f}<br>Frecuencia: %{y:,}<extra></extra>",
         ))
 
-        # Línea precio actual
+        # Líneas verticales: precio actual + percentiles clave
+        vlines = [
+            (stats["p5"],  f"P5 ${stats['p5']:,.0f}",   C["pink"],   1, "dot"),
+            (stats["p50"], f"P50 ${stats['p50']:,.0f}", C["green"],  1, "dot"),
+            (stats["p95"], f"P95 ${stats['p95']:,.0f}", C["purple"], 1, "dot"),
+        ]
         if price:
-            fig.add_vline(x=price, line_width=2, line_dash="dash",
-                          line_color=C["blue"],
-                          annotation_text=f"  Precio actual ${price:,.0f}",
-                          annotation_font_color=C["blue"],
-                          annotation_font_size=11)
+            vlines.append((price, f"Precio actual ${price:,.0f}", C["blue"], 2, "dash"))
 
-        # Líneas de percentiles clave
-        for pct_key, pct_label, pct_color in [
-            ("p5",  "P5",  C["pink"]),
-            ("p50", "P50", C["green"]),
-            ("p95", "P95", C["purple"]),
-        ]:
-            fig.add_vline(x=stats[pct_key], line_width=1, line_dash="dot",
-                          line_color=pct_color,
-                          annotation_text=f"  {pct_label} ${stats[pct_key]:,.0f}",
-                          annotation_font_color=pct_color,
-                          annotation_font_size=10)
+        # Etiquetas sobre el gráfico en filas escalonadas: si dos líneas están
+        # cerca, la segunda etiqueta sube una fila en vez de encimarse.
+        x_span  = (max(xs) - min(xs)) if len(xs) > 1 else 1.0
+        min_gap = 0.16 * x_span
+        placed: list[tuple[float, int]] = []
+        max_level = 0
+        for x, label, color, width, dash in sorted(vlines, key=lambda v: v[0]):
+            fig.add_vline(x=x, line_width=width, line_dash=dash, line_color=color)
+            level = 0
+            while any(lv == level and abs(x - px) < min_gap for px, lv in placed):
+                level += 1
+            placed.append((x, level))
+            max_level = max(max_level, level)
+            fig.add_annotation(
+                x=x, y=1.0, xref="x", yref="paper",
+                yshift=4 + level * 16, yanchor="bottom",
+                text=label, showarrow=False,
+                font=dict(color=color, size=11 if width == 2 else 10),
+            )
 
         fig.update_layout(
-            height=300,
-            margin=dict(t=30, b=30, l=10, r=10),
+            height=300 + max_level * 16,
+            margin=dict(t=34 + max_level * 16, b=30, l=10, r=10),
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(family="JetBrains Mono", color=C["dim"], size=11),
@@ -7104,7 +7124,7 @@ def download_toppicks_csv(n_clicks, top_n, use_seccap, subtab, sector_filter):
             _fv(_summ.get("net_income_cagr_pct")),
             _fv(_summ.get("eps_cagr_pct")),
             _fv(_summ.get("fcf_cagr_pct")),
-            _fv(_cur.get("dividend_yield_pct")),
+            _fv(_div_yield(_cur)),
             # Balance
             _fv(_summ.get("current_ratio")),
             _fv(_summ.get("working_capital"), 0),
@@ -7239,7 +7259,7 @@ def download_detail_csv(n_clicks_list, results, tk):
     writer.writerow(["EPS CAGR",    _v(summ.get("eps_cagr_pct"),        suffix="%")])
     writer.writerow(["FCF CAGR",    _v(summ.get("fcf_cagr_pct"),        suffix="%")])
     writer.writerow(["Div./Acción", _v(cur.get("dividend_per_share"),    suffix=" USD")])
-    writer.writerow(["Div. Yield",  _v(cur.get("dividend_yield_pct"),   suffix="%")])
+    writer.writerow(["Div. Yield",  _v(_div_yield(cur),   suffix="%")])
     writer.writerow([])
 
     # ── Sección: Balance & Liquidez ──────────────────────────────────────

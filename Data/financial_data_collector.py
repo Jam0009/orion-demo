@@ -348,10 +348,16 @@ def collect_financial_data(ticker_symbol: str) -> dict:
     cur["price_to_sales_ttm"] = to_python(info.get("priceToSalesTrailing12Months"))
 
     # Dividendos
-    cur["dividend_yield_pct"]     = to_python(
-        round(info["dividendYield"] * 100, 4) if info.get("dividendYield") else None
-    )
     cur["dividend_per_share"]     = to_python(info.get("dividendRate"))
+    # Yield = dividendo anual / precio. No usar info["dividendYield"]: yfinance
+    # cambió su formato (antes fracción 0.003, ahora porcentaje 0.3) y multiplicarlo
+    # por 100 daba yields de 30%+ (AAPL) o 599% (VZ).
+    if cur["dividend_per_share"] and _price:
+        cur["dividend_yield_pct"] = to_python(round(cur["dividend_per_share"] / _price * 100, 4))
+    elif info.get("trailingAnnualDividendYield"):   # este sí sigue en fracción
+        cur["dividend_yield_pct"] = to_python(round(info["trailingAnnualDividendYield"] * 100, 4))
+    else:
+        cur["dividend_yield_pct"] = None
     cur["annual_dividends_total"] = (
         round(cur["dividend_per_share"] * cur["shares_outstanding"], 2)
         if cur["dividend_per_share"] and cur["shares_outstanding"] else None
